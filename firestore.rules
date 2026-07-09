@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ヘルパー関数
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'g26167pt@shibaurafzk.com' || 
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+      );
+    }
+    
+    function isBanned() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/banned/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned == true)
+      );
+    }
+    
+    function isNormalUser() {
+      return isSignedIn() && !isBanned();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // デフォルト拒否
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ユーザープロフィール
+    match /users/{userId} {
+      allow read: if isNormalUser() || isAdmin();
+      allow create: if isNormalUser() && request.auth.uid == userId && 
+                    (!request.resource.data.keys().hasAll(['role']) || request.resource.data.role != 'admin') && 
+                    (!request.resource.data.keys().hasAll(['isBanned']) || request.resource.data.isBanned != true);
+      allow update: if (isNormalUser() && request.auth.uid == userId && 
+                    !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBanned'])) || 
+                    isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // 管理者メールアドレス
+    match /admins/{email} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // BANされたユーザー
+    match /banned/{userId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // チャットルーム
+    match /rooms/{roomId} {
+      allow read: if isNormalUser() || isAdmin();
+      allow create: if isNormalUser() || isAdmin();
+      allow update: if isNormalUser() || isAdmin();
+      allow delete: if isAdmin();
+
+      // メッセージのサブコレクション
+      match /messages/{messageId} {
+        allow read: if isNormalUser() || isAdmin();
+        allow create: if isNormalUser() || isAdmin();
+        allow update: if isNormalUser() || isAdmin();
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 通話セッション (Calls)
+    match /calls/{callId} {
+      allow create: if isNormalUser() && request.resource.data.callerId == request.auth.uid;
+      allow read, update, delete: if isNormalUser() && (
+        resource.data.callerId == request.auth.uid || 
+        resource.data.receiverId == request.auth.uid
+      ) || isAdmin();
+    }
+
+    // カスタムスタンプ
+    match /customStamps/{stampId} {
+      allow create: if isNormalUser() && request.resource.data.uid == request.auth.uid;
+      allow read: if isNormalUser() && resource.data.uid == request.auth.uid || isAdmin();
+      allow update: if isNormalUser() && resource.data.uid == request.auth.uid || isAdmin();
+      allow delete: if isNormalUser() && resource.data.uid == request.auth.uid || isAdmin();
+    }
+  }
+}

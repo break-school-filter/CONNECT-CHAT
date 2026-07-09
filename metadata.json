@@ -1,0 +1,8 @@
+{
+  "name": "LINE-like Chat",
+  "description": "みんなとチャットできるLINE風のリアルタイムグループチャットアプリ。しっかりとしたアカウント登録（プロフィール画像選択、ユーザー名、ステータスメッセージ設定）機能を備えています。",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
